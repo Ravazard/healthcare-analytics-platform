@@ -69,3 +69,23 @@ open http://localhost:3000  # admin / healthcare123
 
 Database Engineer → Data Platform Engineer  
 Learning project: MariaDB/PostgreSQL → Modern Data Stack
+
+## Key Results
+
+| Metric | Value |
+|--------|-------|
+| ETL pipeline runs | 9+ successful runs logged |
+| dbt tests | 8/8 passing |
+| Buffer pool hit rate | 99.6% |
+| Total DB connections | 882,000+ |
+| Replication lag | 0 seconds |
+| Flyway migrations | V1-V7 applied, idempotent |
+| Kubernetes pods | StatefulSet + CronJob running |
+| pgvector similarity | <0.001 cosine distance (same topic) |
+| AWS RDS | Parameter groups + automated backups |
+| Airflow DAG | 2 successful runs, 5 tasks each |
+
+## Author
+
+Database Engineer → Data Platform Engineer
+Learning project: MariaDB/PostgreSQL → Modern Data Stack
