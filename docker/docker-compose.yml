@@ -1,0 +1,91 @@
+version: '3.9'
+
+networks:
+  healthcare-net:
+    external: true
+
+volumes:
+  etl-logs:
+  prometheus-data:
+  grafana-data:
+
+services:
+
+  healthcare-etl:
+    image: healthcare-etl:latest
+    container_name: healthcare-etl
+    networks:
+      - healthcare-net
+    environment:
+      DB_HOST: mariadb
+      DB_PORT: "3306"
+      DB_USER: root
+      DB_PASSWORD: adminpwd
+      DB_NAME: healthcare_db
+    volumes:
+      - etl-logs:/app/logs
+    restart: on-failure
+
+  mysqld-exporter:
+    image: prom/mysqld-exporter:latest
+    container_name: mysqld-exporter
+    networks:
+      - healthcare-net
+    ports:
+      - "9104:9104"
+    volumes:
+      - ./config/exporter/.my.cnf:/.my.cnf:ro
+    command:
+      - --config.my-cnf=/.my.cnf
+      - --collect.global_status
+      - --collect.global_variables
+      - --collect.info_schema.tables
+      - --collect.info_schema.innodb_metrics
+      - --collect.slave_status
+    restart: unless-stopped
+    profiles:
+      - monitoring
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    networks:
+      - healthcare-net
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    restart: unless-stopped
+    profiles:
+      - monitoring
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    networks:
+      - healthcare-net
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: healthcare123
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_INSTALL_PLUGINS: ""
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+    profiles:
+      - monitoring
+

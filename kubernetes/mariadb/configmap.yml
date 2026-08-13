@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mariadb-config
+  namespace: healthcare
+data:
+  mariadb.cnf: |
+    [mysqld]
+    server-id          = 1
+    log_bin            = /var/log/mysql/mysql-bin.log
+    binlog_format      = ROW
+    binlog_row_image   = FULL
+    expire_logs_days   = 7
+    innodb_buffer_pool_size = 512M
+    max_connections    = 200

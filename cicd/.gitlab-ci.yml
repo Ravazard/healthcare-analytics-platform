@@ -1,0 +1,55 @@
+stages:
+  - validate
+  - test
+  - migrate
+  - build
+  - deploy
+
+validate:syntax:
+  stage: validate
+  image: python:3.11-slim
+  script:
+    - for f in etl/*.py; do python3 -m py_compile $f && echo "OK - $f"; done
+
+test:etl:
+  stage: test
+  image: python:3.11-slim
+  services:
+    - name: mariadb:10.6.7
+      alias: mariadb
+      variables:
+        MARIADB_ROOT_PASSWORD: testpwd
+        MARIADB_DATABASE: healthcare_test
+  variables:
+    DB_HOST: mariadb
+    DB_PASSWORD: testpwd
+    DB_NAME: healthcare_test
+  script:
+    - apt-get update -qq && apt-get install -y -qq default-mysql-client
+    - sleep 20
+    - mysql -h mariadb -u root -ptestpwd healthcare_test < database/healthcare_db_complete.sql
+    - cd etl && python3 pipeline.py
+    - |
+      COUNT=$(mysql -h mariadb -u root -ptestpwd healthcare_test \
+        -se "SELECT COUNT(*) FROM patient_analytics")
+      [ "$COUNT" -gt "0" ] && echo "PASS" || exit 1
+
+migrate:production:
+  stage: migrate
+  image: flyway/flyway:latest
+  script:
+    - flyway -url="jdbc:mariadb://$PROD_DB_HOST:3306/$PROD_DB_NAME"
+        -user="$PROD_DB_USER" -password="$PROD_DB_PASSWORD"
+        -locations="filesystem:./database/migrations" migrate
+  only:
+    - main
+
+build:image:
+  stage: build
+  image: docker:24
+  services:
+    - docker:24-dind
+  script:
+    - docker build -t healthcare-etl:$CI_COMMIT_SHA ./etl
+  only:
+    - main

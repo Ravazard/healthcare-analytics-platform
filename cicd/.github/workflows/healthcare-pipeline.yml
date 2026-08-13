@@ -1,0 +1,84 @@
+name: Healthcare ETL Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validate:
+    name: Validate code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Python syntax
+        run: |
+          for f in etl/*.py; do
+            python3 -m py_compile $f && echo "OK: $f"
+          done
+
+  test:
+    name: Test ETL pipeline
+    runs-on: ubuntu-latest
+    needs: validate
+    services:
+      mariadb:
+        image: mariadb:10.6.7
+        env:
+          MARIADB_ROOT_PASSWORD: testpwd
+          MARIADB_DATABASE: healthcare_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait for MariaDB
+        run: sleep 15
+      - name: Apply schema
+        run: |
+          mysql -h 127.0.0.1 -u root -ptestpwd healthcare_test \
+            < database/healthcare_db_complete.sql
+      - name: Run ETL
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PASSWORD: testpwd
+          DB_NAME: healthcare_test
+        run: cd etl && python3 pipeline.py
+      - name: Assert results
+        run: |
+          COUNT=$(mysql -h 127.0.0.1 -u root -ptestpwd healthcare_test \
+            -se "SELECT COUNT(*) FROM patient_analytics")
+          [ "$COUNT" -gt "0" ] && echo "PASS: $COUNT records" || exit 1
+
+  migrate:
+    name: Apply migrations
+    runs-on: ubuntu-latest
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Flyway
+        uses: flyway/flyway-github-action@v1
+        with:
+          args: migrate
+        env:
+          FLYWAY_URL: jdbc:mariadb://${{ secrets.DB_HOST }}:3306/${{ secrets.DB_NAME }}
+          FLYWAY_USER: ${{ secrets.DB_USER }}
+          FLYWAY_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          FLYWAY_LOCATIONS: filesystem:./database/migrations
+
+  build:
+    name: Build Docker image
+    runs-on: ubuntu-latest
+    needs: migrate
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: |
+          docker build -t healthcare-etl:${{ github.sha }} ./etl
+          echo "Built healthcare-etl:${{ github.sha }}"

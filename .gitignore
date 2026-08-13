@@ -1,0 +1,29 @@
+# credentials -- never commit these
+etl/config.py
+etl/config_polyglot.py
+**/.env
+*.env
+secrets/
+
+# python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# docker
+*.tar.gz
+*.tar
+
+# database dumps (too large)
+*.sql.bak
+
+# logs
+*.log
+logs/
+
+# OS
+.DS_Store
+.DS_Store?
+Thumbs.db
