@@ -22,51 +22,67 @@ Every component was built hands-on:
 ---
 
 ## Architecture
-┌─────────────────────────────────────────────────────────────────┐
-│ Data Sources │
-│ │
-│ MariaDB 10.6 MongoDB 6.0 │
-│ ├── patients ├── clinical_notes │
-│ ├── visits └── lab_results │
-│ ├── hospital_staff │
-│ └── visit_audit_log │
-└──────────────────┬──────────────────┬───────────────────────────┘
-│ │
-▼ ▼
-┌─────────────────────────────────────────────────────────────────┐
-│ ETL Layer │
-│ │
-│ Apache Airflow 2.9 (orchestration) │
-│ ├── extract.py — pulls from MariaDB + MongoDB │
-│ ├── transform.py — risk scoring, enrichment │
-│ └── load.py — upserts to PostgreSQL │
-└──────────────────────────────┬──────────────────────────────────┘
-│
-▼
-┌─────────────────────────────────────────────────────────────────┐
-│ Analytics Layer │
-│ │
-│ PostgreSQL 15 │
-│ ├── patient_analytics (ETL output) │
-│ ├── clinical_note_embeddings (pgvector) │
-│ ├── Star schema warehouse │
-│ │ ├── fact_visits │
-│ │ ├── dim_patient │
-│ │ ├── dim_date │
-│ │ ├── dim_department │
-│ │ └── dim_doctor │
-│ └── dbt models (staging → intermediate → marts) │
-└──────────────────────────────┬──────────────────────────────────┘
-│
-▼
-┌─────────────────────────────────────────────────────────────────┐
-│ Observability Layer │
-│ │
-│ mysqld-exporter → Prometheus → Grafana │
-│ 6-panel dashboard: connections, QPS, buffer pool hit rate │
-└─────────────────────────────────────────────────────────────────┘
+
+This platform is built in two phases, each provisioned with Terraform.
+
+### Phase 1 — Core Analytics Platform
+
+> Screenshot: `docs/phase1-architecture.png`
+
+The core platform handles operational data ingestion, transformation, and analytics:
+
+- **MariaDB primary/replica** — binary log replication with 0 seconds lag, full failover simulation completed
+- **Polyglot ETL** — Apache Airflow orchestrates extraction from MariaDB + MongoDB, transforms with risk scoring, loads to PostgreSQL
+- **Analytics warehouse** — PostgreSQL with star schema (fact_visits + 4 dimensions), patient_analytics, and pgvector embeddings
+- **dbt transformations** — 5 models across staging → intermediate → marts, 8/8 tests passing
+- **Observability** — Prometheus + Grafana 6-panel dashboard, 99.6% buffer pool hit rate, 882K+ connections tracked
+- **Kubernetes** — StatefulSet, PVC, CronJob all deployed on k3s
+- **Flyway migrations** — V1-V7 versioned schema migrations, idempotent proven
+- **AWS RDS** — managed MariaDB with parameter groups, automated backups, PITR
+- **CI/CD** — GitHub Actions pipeline: validate → test → migrate → build
+
 ---
 
+### Phase 2 — Real-Time Streaming Pipeline
+
+> Screenshot: `docs/phase2-architecture.png`
+
+The streaming layer captures every database change in real time:
+
+- **Debezium 2.4** — reads MariaDB binary log via MySQL connector
+- **Redpanda** — Kafka-compatible message queue using only 300MB RAM (vs 2GB for Confluent)
+- **CDC operations captured**:
+  - `op: r` — initial snapshot of all existing data
+  - `op: c` — INSERT events in real time
+  - `op: u` — UPDATE events with full before/after values
+  - `op: d` — DELETE events
+- **Latency** — < 3 seconds from MariaDB change to Kafka topic
+- **S3 sink** — Kafka events land in S3 data lake
+- **Athena** — serverless SQL queries on S3 (no database server needed)
+- **Glue catalog** — auto-discovers schema from S3 files via crawler
+- **Terraform** — all AWS resources (S3, Glue, Athena, IAM) provisioned as code
+
+---
+
+### Terraform Infrastructure as Code
+
+All cloud resources are version-controlled and reproducible:
+
+```
+terraform/
+├── data-lake/     # Phase 1: S3 buckets, Glue, Athena, IAM
+└── streaming/     # Phase 2: Kafka sink S3, IAM roles, CloudWatch
+```
+
+```bash
+# provision entire data lake
+cd terraform/data-lake
+terraform init && terraform apply
+
+# provision streaming infrastructure
+cd terraform/streaming
+terraform init && terraform apply
+```
 ## Tech Stack
 
 | Layer | Technology | Purpose |
