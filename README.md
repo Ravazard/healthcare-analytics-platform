@@ -27,7 +27,7 @@ This platform is built in two phases, each provisioned with Terraform.
 
 ### Phase 1 — Core Analytics Platform
 
-> Screenshot: `docs/phase1-architecture.png`
+![Phase 1 — Core Analytics Platform](docs/phase1-architecture.png)
 
 The core platform handles operational data ingestion, transformation, and analytics:
 
@@ -45,7 +45,7 @@ The core platform handles operational data ingestion, transformation, and analyt
 
 ### Phase 2 — Real-Time Streaming Pipeline
 
-> Screenshot: `docs/phase2-architecture.png`
+![Phase 2 — Real-Time Streaming Pipeline](docs/phase2-architecture.png)
 
 The streaming layer captures every database change in real time:
 
